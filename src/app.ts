@@ -1,0 +1,118 @@
+import cors from "cors";
+import express, { type ErrorRequestHandler } from "express";
+import helmet from "helmet";
+import { toNodeHandler } from "better-auth/node";
+import multer from "multer";
+import mongoose from "mongoose";
+import { auth } from "./lib/auth.js";
+import { env } from "./config/env.js";
+import { requireAuth, requireRole } from "./middlewares/auth.js";
+
+const app = express();
+
+app.use(helmet());
+app.use(cors({ origin: env.CLIENT_URL, credentials: true }));
+app.all("/api/auth/*splat", toNodeHandler(auth));
+
+app.use(express.json());
+
+app.get("/api/health", (_request, response) => {
+  const readyState = mongoose.connection.readyState;
+  const databaseStates: Record<number, string> = {
+    0: "disconnected",
+    1: "connected",
+    2: "connecting",
+    3: "disconnecting",
+  };
+
+  response.status(readyState === 1 ? 200 : 503).json({
+    status: readyState === 1 ? "ok" : "degraded",
+    database: {
+      state: databaseStates[readyState] ?? "unknown",
+      readyState,
+    },
+    uptime: process.uptime(),
+  });
+});
+
+app.get("/api/me", requireAuth, (request, response) => {
+  response.json({ user: request.user });
+});
+
+app.get("/api/admin/ping", requireAuth, requireRole("admin"), (_request, response) => {
+  response.json({ message: "Admin access verified" });
+});
+
+app.get("/api/vendor/ping", requireAuth, requireRole("vendor"), (_request, response) => {
+  response.json({ message: "Vendor access verified" });
+});
+
+app.get("/api/customer/ping", requireAuth, requireRole("customer"), (_request, response) => {
+  response.json({ message: "Customer access verified" });
+});
+
+const imageUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 2 * 1024 * 1024, files: 1 },
+  fileFilter: (_request, file, callback) => {
+    callback(null, file.mimetype === "image/jpeg" || file.mimetype === "image/png");
+  },
+});
+
+app.post(
+  "/api/uploads/image",
+  (request, response, next) => {
+    imageUpload.single("image")(request, response, (error: unknown) => {
+      if (error || !request.file) {
+        response.status(400).json({ message: "Upload one JPEG or PNG image under 2MB." });
+        return;
+      }
+
+      const file = request.file;
+      const isJpeg = file.mimetype === "image/jpeg" && file.buffer.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff]));
+      const isPng = file.mimetype === "image/png" && file.buffer.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+      if (!isJpeg && !isPng) {
+        response.status(400).json({ message: "Only valid JPEG or PNG images are allowed." });
+        return;
+      }
+
+      next();
+    });
+  },
+  async (request, response) => {
+    try {
+      const body = new URLSearchParams({ image: request.file!.buffer.toString("base64") });
+      const uploadUrl = new URL("https://api.imgbb.com/1/upload");
+      uploadUrl.searchParams.set("key", env.IMGBB_API_KEY);
+      const result = await fetch(uploadUrl, { method: "POST", body });
+      const payload = await result.json() as { success?: boolean; data?: { url?: string } };
+
+      if (!result.ok || !payload.success || !payload.data?.url) {
+        response.status(502).json({ message: "Image hosting service could not process the upload." });
+        return;
+      }
+
+      response.json({ url: payload.data.url });
+    } catch {
+      response.status(502).json({ message: "Image hosting service could not process the upload." });
+    }
+  },
+);
+
+app.use((_request, response) => {
+  response.status(404).json({ message: "Route not found" });
+});
+
+const errorHandler: ErrorRequestHandler = (error, _request, response, next) => {
+  if (response.headersSent) {
+    next(error);
+    return;
+  }
+
+  const message = error instanceof Error ? error.message : "Internal server error";
+  response.status(500).json({ message });
+};
+
+app.use(errorHandler);
+
+export default app;
