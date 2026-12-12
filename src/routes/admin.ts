@@ -2,7 +2,9 @@ import { Router, type Request, type Response } from "express";
 import { ObjectId, type Filter } from "mongodb";
 import { env } from "../config/env.js";
 import { authMongoClient } from "../lib/auth.js";
+import { serviceCategories } from "../lib/service-input.js";
 import { requireAuth, requireRole } from "../middlewares/auth.js";
+import type { ServiceDocument, ServiceStatus } from "../types/business-data.js";
 
 type AdminUserDocument = {
   _id: ObjectId;
@@ -164,6 +166,90 @@ adminRouter.patch("/users/:id/block", async (request, response) => {
 
 adminRouter.patch("/users/:id/unblock", async (request, response) => {
   await setUserBlocked(request, response, false);
+});
+
+adminRouter.get("/services", async (request, response) => {
+  const search = queryString(request.query.search, 100);
+  const statusValue = queryString(request.query.status, 16);
+  const category = queryString(request.query.category, 80);
+  const statuses = ["pending", "approved", "rejected"] as const;
+  if (search === null || statusValue === null || category === null
+    || (statusValue !== "" && statusValue !== "all" && !statuses.includes(statusValue as (typeof statuses)[number]))
+    || (category !== "" && category !== "all" && !serviceCategories.includes(category as (typeof serviceCategories)[number]))) {
+    response.status(400).json({ message: "Invalid service search or filter." });
+    return;
+  }
+
+  const filter: Filter<ServiceDocument> = {};
+  if (statusValue && statusValue !== "all") {
+    filter.status = statusValue as ServiceStatus;
+  }
+  if (category && category !== "all") {
+    filter.category = category;
+  }
+  if (search) {
+    filter.serviceName = { $regex: escapeRegex(search), $options: "i" };
+  }
+
+  const services = await authMongoClient.db(env.MONGODB_DB_NAME)
+    .collection<ServiceDocument>("services")
+    .find(filter)
+    .sort({ createdAt: -1 })
+    .toArray();
+  response.json({
+    services: services.map((service) => ({ ...service, id: service._id.toHexString() })),
+  });
+});
+
+adminRouter.patch("/services/:id/status", async (request, response) => {
+  const id = parseObjectId(request.params.id);
+  if (!id) {
+    response.status(400).json({ message: "Invalid service ID." });
+    return;
+  }
+  const body = request.body;
+  const allowedStatuses: ServiceStatus[] = ["pending", "approved", "rejected"];
+  if (!body || typeof body !== "object" || Array.isArray(body)
+    || Object.keys(body).length !== 1 || !allowedStatuses.includes(body.status)) {
+    response.status(400).json({ message: "Body must contain only a valid service status." });
+    return;
+  }
+
+  const services = authMongoClient.db(env.MONGODB_DB_NAME).collection<ServiceDocument>("services");
+  const service = await services.findOne({ _id: id });
+  if (!service) {
+    response.status(404).json({ message: "Service not found." });
+    return;
+  }
+
+  const status = body.status as ServiceStatus;
+  const updatedAt = new Date();
+  const result = await services.updateOne({ _id: id }, { $set: { status, updatedAt } });
+  if (result.matchedCount === 0) {
+    response.status(404).json({ message: "Service not found." });
+    return;
+  }
+  response.json({
+    message: "Service status updated.",
+    service: { ...service, status, updatedAt, id: service._id.toHexString() },
+  });
+});
+
+adminRouter.delete("/services/:id", async (request, response) => {
+  const id = parseObjectId(request.params.id);
+  if (!id) {
+    response.status(400).json({ message: "Invalid service ID." });
+    return;
+  }
+
+  const result = await authMongoClient.db(env.MONGODB_DB_NAME)
+    .collection<ServiceDocument>("services")
+    .deleteOne({ _id: id });
+  if (result.deletedCount === 0) {
+    response.status(404).json({ message: "Service not found." });
+    return;
+  }
+  response.json({ message: "Service deleted." });
 });
 
 export default adminRouter;
