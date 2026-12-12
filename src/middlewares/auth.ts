@@ -1,6 +1,7 @@
 import { fromNodeHeaders } from "better-auth/node";
 import type { NextFunction, Request, Response } from "express";
 import { createRemoteJWKSet, jwtVerify } from "jose";
+import { ObjectId } from "mongodb";
 import { auth, authMongoClient } from "../lib/auth.js";
 import { env } from "../config/env.js";
 
@@ -19,11 +20,16 @@ export type AuthenticatedUser = {
 const jwks = createRemoteJWKSet(new URL(`${env.BETTER_AUTH_URL}/api/auth/jwks`));
 
 function asUser(value: Record<string, unknown> | null | undefined): AuthenticatedUser | null {
-  if (!value || typeof value.id !== "string" || typeof value.email !== "string" || typeof value.name !== "string") return null;
+  const id = typeof value?.id === "string"
+    ? value.id
+    : value?._id instanceof ObjectId
+      ? value._id.toHexString()
+      : null;
+  if (!value || !id || typeof value.email !== "string" || typeof value.name !== "string") return null;
   if (value.role !== "vendor" && value.role !== "customer" && value.role !== "admin") return null;
 
   return {
-    id: value.id,
+    id,
     role: value.role,
     isBlocked: value.isBlocked === true,
     email: value.email,
@@ -57,7 +63,10 @@ export async function requireAuth(request: Request, response: Response, next: Ne
         return;
       }
 
-      const storedUser = await authMongoClient.db(env.MONGODB_DB_NAME).collection("user").findOne({ id: subject });
+      const userFilter = ObjectId.isValid(subject)
+        ? { $or: [{ _id: new ObjectId(subject) }, { id: subject }] }
+        : { id: subject };
+      const storedUser = await authMongoClient.db(env.MONGODB_DB_NAME).collection("user").findOne(userFilter);
       user = asUser(storedUser as Record<string, unknown> | null);
     } else {
       const session = await auth.api.getSession({ headers: fromNodeHeaders(request.headers) });

@@ -26,7 +26,7 @@ async function seedAdmin() {
   });
 
   const result = await users.updateOne(
-    { id: created.user.id },
+    { email },
     { $set: { role: "admin", isBlocked: false, subscriptionPlan: "free" } },
   );
   if (result.matchedCount !== 1) {
