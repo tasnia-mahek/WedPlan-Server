@@ -69,26 +69,36 @@ app.get("/api/customer/ping", requireAuth, requireRole("customer"), (_request, r
 
 const imageUpload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 2 * 1024 * 1024, files: 1 },
+  limits: { fileSize: 5 * 1024 * 1024, files: 1 },
   fileFilter: (_request, file, callback) => {
-    callback(null, file.mimetype === "image/jpeg" || file.mimetype === "image/png");
+    callback(null, ["image/jpeg", "image/png", "image/webp"].includes(file.mimetype));
   },
 });
 
 app.post(
   "/api/uploads/image",
+  requireAuth,
   (request, response, next) => {
     imageUpload.single("image")(request, response, (error: unknown) => {
+      if (error instanceof multer.MulterError && error.code === "LIMIT_FILE_SIZE") {
+        response.status(400).json({ message: "Image must be 5MB or smaller." });
+        return;
+      }
       if (error || !request.file) {
-        response.status(400).json({ message: "Upload one JPEG or PNG image under 2MB." });
+        response.status(400).json({ message: "Upload one JPG, PNG, or WebP image." });
         return;
       }
 
       const file = request.file;
-      const isJpeg = file.mimetype === "image/jpeg" && file.buffer.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff]));
-      const isPng = file.mimetype === "image/png" && file.buffer.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
-      if (!isJpeg && !isPng) {
-        response.status(400).json({ message: "Only valid JPEG or PNG images are allowed." });
+      const isJpeg = file.mimetype === "image/jpeg"
+        && file.buffer.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff]));
+      const isPng = file.mimetype === "image/png"
+        && file.buffer.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+      const isWebp = file.mimetype === "image/webp"
+        && file.buffer.subarray(0, 4).toString("ascii") === "RIFF"
+        && file.buffer.subarray(8, 12).toString("ascii") === "WEBP";
+      if (!isJpeg && !isPng && !isWebp) {
+        response.status(400).json({ message: "Only valid JPG, PNG, or WebP images are allowed." });
         return;
       }
 
@@ -96,22 +106,32 @@ app.post(
     });
   },
   async (request, response) => {
+    const body = new URLSearchParams({ image: request.file!.buffer.toString("base64") });
+    const uploadUrl = new URL("https://api.imgbb.com/1/upload");
+    uploadUrl.searchParams.set("key", env.IMGBB_API_KEY);
+
+    let result: Response;
     try {
-      const body = new URLSearchParams({ image: request.file!.buffer.toString("base64") });
-      const uploadUrl = new URL("https://api.imgbb.com/1/upload");
-      uploadUrl.searchParams.set("key", env.IMGBB_API_KEY);
-      const result = await fetch(uploadUrl, { method: "POST", body });
-      const payload = await result.json() as { success?: boolean; data?: { url?: string } };
-
-      if (!result.ok || !payload.success || !payload.data?.url) {
-        response.status(502).json({ message: "Image hosting service could not process the upload." });
-        return;
-      }
-
-      response.json({ url: payload.data.url });
+      result = await fetch(uploadUrl, { method: "POST", body });
     } catch {
       response.status(502).json({ message: "Image hosting service could not process the upload." });
+      return;
     }
+
+    let payload: { success?: boolean; data?: { url?: string } };
+    try {
+      payload = await result.json() as { success?: boolean; data?: { url?: string } };
+    } catch {
+      response.status(502).json({ message: "Image hosting service returned an invalid response." });
+      return;
+    }
+
+    if (!result.ok || !payload.success || !payload.data?.url) {
+      response.status(502).json({ message: "Image hosting service could not process the upload." });
+      return;
+    }
+
+    response.json({ url: payload.data.url });
   },
 );
 
