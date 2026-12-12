@@ -1,6 +1,7 @@
 import mongoose from "mongoose";
 import { env } from "./config/env.js";
 import { authMongoClient } from "./lib/auth.js";
+import { ensureBusinessIndexes } from "./lib/database.js";
 import app from "./app.js";
 
 async function startServer() {
@@ -17,6 +18,7 @@ async function startServer() {
   ]);
 
   console.log(`[startup] Mongo connected, database: ${databaseName}`);
+  await ensureBusinessIndexes();
 
   app.listen(env.PORT, () => {
     console.log(`WedPlan server listening on port ${env.PORT}`);
