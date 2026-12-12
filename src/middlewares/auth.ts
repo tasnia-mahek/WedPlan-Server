@@ -12,6 +12,8 @@ export type AuthenticatedUser = {
   isBlocked: boolean;
   email: string;
   name: string;
+  image: string | null;
+  subscriptionPlan: "free" | "premium";
 };
 
 const jwks = createRemoteJWKSet(new URL(`${env.BETTER_AUTH_URL}/api/auth/jwks`));
@@ -26,6 +28,8 @@ function asUser(value: Record<string, unknown> | null | undefined): Authenticate
     isBlocked: value.isBlocked === true,
     email: value.email,
     name: value.name,
+    image: typeof value.image === "string" ? value.image : null,
+    subscriptionPlan: value.subscriptionPlan === "premium" ? "premium" : "free",
   };
 }
 

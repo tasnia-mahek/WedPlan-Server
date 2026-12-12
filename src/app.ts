@@ -36,7 +36,23 @@ app.get("/api/health", (_request, response) => {
 });
 
 app.get("/api/me", requireAuth, (request, response) => {
-  response.json({ user: request.user });
+  const user = request.user;
+  if (!user) {
+    response.status(401).json({ message: "Authentication required" });
+    return;
+  }
+
+  response.json({
+    user: {
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      image: user.image,
+      role: user.role,
+      isBlocked: user.isBlocked,
+      subscriptionPlan: user.subscriptionPlan,
+    },
+  });
 });
 
 app.get("/api/admin/ping", requireAuth, requireRole("admin"), (_request, response) => {
