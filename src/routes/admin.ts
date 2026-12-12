@@ -8,6 +8,7 @@ import type { ServiceDocument, ServiceStatus } from "../types/business-data.js";
 
 type AdminUserDocument = {
   _id: ObjectId;
+  id?: string;
   name?: string;
   email?: string;
   image?: string | null;
@@ -15,6 +16,16 @@ type AdminUserDocument = {
   isBlocked?: boolean;
   businessName?: string;
   createdAt?: Date;
+};
+
+type AdminTransactionDocument = {
+  _id: ObjectId;
+  vendorId?: unknown;
+  subscriptionPlan?: unknown;
+  amount?: unknown;
+  paymentStatus?: unknown;
+  status?: unknown;
+  createdAt?: unknown;
 };
 
 function parseObjectId(value: unknown) {
@@ -250,6 +261,72 @@ adminRouter.delete("/services/:id", async (request, response) => {
     return;
   }
   response.json({ message: "Service deleted." });
+});
+
+adminRouter.get("/transactions", async (_request, response) => {
+  const database = authMongoClient.db(env.MONGODB_DB_NAME);
+  const transactions = await database.collection<AdminTransactionDocument>("transactions")
+    .find({})
+    .sort({ createdAt: -1 })
+    .toArray();
+  const vendorIds = [...new Set(transactions.flatMap((transaction) => {
+    const vendorId = transaction.vendorId;
+    if (typeof vendorId === "string") return [vendorId];
+    if (vendorId instanceof ObjectId) return [vendorId.toHexString()];
+    return [];
+  }))];
+  const vendorObjectIds = vendorIds.filter((id) => /^[a-f\d]{24}$/i.test(id)).map((id) => new ObjectId(id));
+  const vendorClauses = [
+    ...(vendorObjectIds.length ? [{ _id: { $in: vendorObjectIds } }] : []),
+    ...(vendorIds.length ? [{ id: { $in: vendorIds } }] : []),
+  ];
+  const vendors = vendorClauses.length
+    ? await database.collection<AdminUserDocument>("user").find(
+      { $or: vendorClauses },
+      { projection: { id: 1, name: 1, email: 1, businessName: 1 } },
+    ).toArray()
+    : [];
+  const vendorMap = new Map<string, { id: string; name: string; email: string; businessName: string | null }>();
+  for (const vendor of vendors) {
+    const value = {
+      id: vendor._id.toHexString(),
+      name: vendor.name ?? "",
+      email: vendor.email ?? "",
+      businessName: vendor.businessName ?? null,
+    };
+    vendorMap.set(vendor._id.toHexString(), value);
+    if (typeof vendor.id === "string") {
+      vendorMap.set(vendor.id, value);
+    }
+  }
+
+  response.json({
+    transactions: transactions.map((transaction) => {
+      const vendorId = typeof transaction.vendorId === "string"
+        ? transaction.vendorId
+        : transaction.vendorId instanceof ObjectId
+          ? transaction.vendorId.toHexString()
+          : null;
+      const date = transaction.createdAt instanceof Date
+        ? transaction.createdAt
+        : typeof transaction.createdAt === "string" && Number.isFinite(new Date(transaction.createdAt).getTime())
+          ? new Date(transaction.createdAt)
+          : null;
+
+      return {
+        id: transaction._id.toHexString(),
+        vendor: vendorId ? vendorMap.get(vendorId) ?? null : null,
+        subscriptionPlan: typeof transaction.subscriptionPlan === "string" ? transaction.subscriptionPlan : null,
+        amount: typeof transaction.amount === "number" && Number.isFinite(transaction.amount) ? transaction.amount : null,
+        paymentStatus: typeof transaction.paymentStatus === "string"
+          ? transaction.paymentStatus
+          : typeof transaction.status === "string"
+            ? transaction.status
+            : null,
+        transactionDate: date,
+      };
+    }),
+  });
 });
 
 export default adminRouter;
