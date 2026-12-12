@@ -7,6 +7,7 @@ import mongoose from "mongoose";
 import { auth } from "./lib/auth.js";
 import { env } from "./config/env.js";
 import { requireAuth, requireRole } from "./middlewares/auth.js";
+import vendorRouter from "./routes/vendor.js";
 
 const app = express();
 
@@ -66,6 +67,8 @@ app.get("/api/vendor/ping", requireAuth, requireRole("vendor"), (_request, respo
 app.get("/api/customer/ping", requireAuth, requireRole("customer"), (_request, response) => {
   response.json({ message: "Customer access verified" });
 });
+
+app.use("/api/vendor", vendorRouter);
 
 const imageUpload = multer({
   storage: multer.memoryStorage(),
