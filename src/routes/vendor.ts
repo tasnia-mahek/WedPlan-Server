@@ -322,4 +322,51 @@ vendorRouter.patch("/bookings/:id/status", async (request, response) => {
   response.json({ message: `Booking request ${status}.`, booking: { ...booking, status, id: bookingId.toHexString() } });
 });
 
+vendorRouter.get("/subscription", async (request, response) => {
+  const database = authMongoClient.db(env.MONGODB_DB_NAME);
+  const user = await findVendorUser(database, request.user!.id);
+  if (!user) {
+    response.status(401).json({ message: "Authentication required" });
+    return;
+  }
+  const currentPlan = hasActivePremiumPlan(user) ? "premium" : "free";
+  const activeServices = await countActiveVendorServices(database, request.user!.id);
+  const expiresAt = user.subscriptionExpiresAt instanceof Date
+    ? user.subscriptionExpiresAt
+    : user.subscriptionExpiresAt == null
+      ? null
+      : new Date(String(user.subscriptionExpiresAt));
+
+  response.json({
+    currentPlan,
+    subscriptionExpiresAt: expiresAt && Number.isFinite(expiresAt.getTime()) ? expiresAt : null,
+    activeServices,
+    limit: currentPlan === "free" ? 3 : null,
+  });
+});
+
+vendorRouter.get("/overview", async (request, response) => {
+  const database = authMongoClient.db(env.MONGODB_DB_NAME);
+  const user = await findVendorUser(database, request.user!.id);
+  if (!user) {
+    response.status(401).json({ message: "Authentication required" });
+    return;
+  }
+
+  const vendorId = request.user!.id;
+  const [totalServices, activeServices, pendingBookingRequests, acceptedBookings] = await Promise.all([
+    database.collection<ServiceDocument>("services").countDocuments({ vendorId }),
+    database.collection<ServiceDocument>("services").countDocuments({ vendorId, status: "approved", isActive: true }),
+    database.collection<BookingDocument>("bookings").countDocuments({ vendorId, status: "pending" }),
+    database.collection<BookingDocument>("bookings").countDocuments({ vendorId, status: "accepted" }),
+  ]);
+  response.json({
+    totalServices,
+    activeServices,
+    pendingBookingRequests,
+    acceptedBookings,
+    currentPlan: hasActivePremiumPlan(user) ? "premium" : "free",
+  });
+});
+
 export default vendorRouter;
