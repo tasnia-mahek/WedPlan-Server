@@ -16,6 +16,7 @@ if (!Number.isInteger(port) || port < 1 || port > 65535) {
 
 export const env = {
   MONGODB_URI: required("MONGODB_URI"),
+  MONGODB_DB_NAME: process.env.MONGODB_DB_NAME?.trim() || "wedplan",
   BETTER_AUTH_SECRET: required("BETTER_AUTH_SECRET"),
   BETTER_AUTH_URL: required("BETTER_AUTH_URL"),
   GOOGLE_CLIENT_ID: required("GOOGLE_CLIENT_ID"),

@@ -1,4 +1,5 @@
 import { auth, authMongoClient } from "../src/lib/auth.js";
+import { env } from "../src/config/env.js";
 
 async function seedAdmin() {
   const email = process.env.ADMIN_EMAIL?.trim().toLowerCase();
@@ -8,7 +9,7 @@ async function seedAdmin() {
   if (!password) throw new Error("Missing required environment variable: ADMIN_PASSWORD");
 
   await authMongoClient.connect();
-  const users = authMongoClient.db().collection("user");
+  const users = authMongoClient.db(env.MONGODB_DB_NAME).collection("user");
   const existingUser = await users.findOne({ email });
   if (existingUser) {
     console.log(`Admin seed skipped; a user with ${email} already exists.`);

@@ -53,7 +53,7 @@ export async function requireAuth(request: Request, response: Response, next: Ne
         return;
       }
 
-      const storedUser = await authMongoClient.db().collection("user").findOne({ id: subject });
+      const storedUser = await authMongoClient.db(env.MONGODB_DB_NAME).collection("user").findOne({ id: subject });
       user = asUser(storedUser as Record<string, unknown> | null);
     } else {
       const session = await auth.api.getSession({ headers: fromNodeHeaders(request.headers) });

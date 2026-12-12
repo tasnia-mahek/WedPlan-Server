@@ -6,7 +6,7 @@ import { jwt } from "better-auth/plugins";
 import { env } from "../config/env.js";
 
 export const authMongoClient = new MongoClient(env.MONGODB_URI);
-const authDatabase = authMongoClient.db();
+const authDatabase = authMongoClient.db(env.MONGODB_DB_NAME);
 const isSecureAuthUrl = new URL(env.BETTER_AUTH_URL).protocol === "https:";
 
 export const auth = betterAuth({
