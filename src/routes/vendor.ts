@@ -201,4 +201,125 @@ vendorRouter.patch("/services/:id/availability", async (request, response) => {
   response.json({ service: { ...service, isActive, updatedAt, id: service._id.toHexString() } });
 });
 
+vendorRouter.get("/bookings", async (request, response) => {
+  const statusFilter = request.query.status;
+  const allowedStatuses = ["pending", "accepted", "rejected", "cancelled"] as const;
+  if (statusFilter !== undefined && (typeof statusFilter !== "string" || !allowedStatuses.includes(statusFilter as (typeof allowedStatuses)[number]))) {
+    response.status(400).json({ message: "Invalid booking status filter." });
+    return;
+  }
+
+  const database = authMongoClient.db(env.MONGODB_DB_NAME);
+  const query = statusFilter
+    ? { vendorId: request.user!.id, status: statusFilter as (typeof allowedStatuses)[number] }
+    : { vendorId: request.user!.id };
+  const bookings = await database.collection<BookingDocument>("bookings")
+    .find(query)
+    .sort({ createdAt: -1 })
+    .toArray();
+  const customerIds = [...new Set(bookings.map((booking) => String(booking.customerId)))];
+  const serviceIds = [...new Set(bookings.map((booking) => String(booking.serviceId)))];
+  const customerObjectIds = customerIds.filter(ObjectId.isValid).map((id) => new ObjectId(id));
+  const serviceObjectIds = serviceIds.filter(ObjectId.isValid).map((id) => new ObjectId(id));
+
+  const customerClauses = [
+    ...(customerObjectIds.length ? [{ _id: { $in: customerObjectIds } }] : []),
+    ...(customerIds.length ? [{ id: { $in: customerIds } }] : []),
+  ];
+  const serviceClauses = [
+    ...(serviceObjectIds.length ? [{ _id: { $in: serviceObjectIds } }] : []),
+    ...(serviceIds.length ? [{ id: { $in: serviceIds } }] : []),
+  ];
+  const [customers, services] = await Promise.all([
+    customerClauses.length ? database.collection("user").find({ $or: customerClauses }).toArray() : [],
+    serviceClauses.length ? database.collection<ServiceDocument>("services").find({ $or: serviceClauses }).toArray() : [],
+  ]);
+  const customerMap = new Map<string, (typeof customers)[number]>();
+  for (const customer of customers) {
+    if (customer._id instanceof ObjectId) customerMap.set(customer._id.toHexString(), customer);
+    if (typeof customer.id === "string") customerMap.set(customer.id, customer);
+  }
+  const serviceMap = new Map<string, (typeof services)[number]>();
+  for (const service of services) {
+    serviceMap.set(service._id.toHexString(), service);
+  }
+
+  response.json({
+    bookings: bookings.map((booking) => {
+      const customer = customerMap.get(String(booking.customerId));
+      const service = serviceMap.get(String(booking.serviceId));
+      return {
+        id: booking._id.toHexString(),
+        customer: {
+          name: typeof customer?.name === "string" ? customer.name : "Customer",
+          email: typeof customer?.email === "string" ? customer.email : "",
+          image: typeof customer?.image === "string" ? customer.image : null,
+        },
+        service: {
+          id: service?._id.toHexString() ?? String(booking.serviceId),
+          name: service?.serviceName ?? "Service unavailable",
+          image: service?.images[0] ?? null,
+        },
+        eventDate: booking.eventDate,
+        eventLocation: booking.eventLocation,
+        message: booking.message,
+        status: booking.status,
+        createdAt: booking.createdAt,
+      };
+    }),
+  });
+});
+
+vendorRouter.patch("/bookings/:id/status", async (request, response) => {
+  const body = request.body;
+  if (!body || typeof body !== "object" || Array.isArray(body)
+    || Object.keys(body).length !== 1
+    || (body.status !== "accepted" && body.status !== "rejected")) {
+    response.status(400).json({ message: "Body must contain only status: accepted or rejected." });
+    return;
+  }
+  if (!ObjectId.isValid(request.params.id)) {
+    response.status(400).json({ message: "Invalid booking ID." });
+    return;
+  }
+
+  const database = authMongoClient.db(env.MONGODB_DB_NAME);
+  const bookings = database.collection<BookingDocument>("bookings");
+  const bookingId = new ObjectId(request.params.id);
+  const booking = await bookings.findOne({ _id: bookingId });
+  if (!booking) {
+    response.status(404).json({ message: "Booking request not found." });
+    return;
+  }
+  if (booking.vendorId !== request.user!.id) {
+    response.status(403).json({ message: "You do not own this booking request." });
+    return;
+  }
+  if (booking.status !== "pending") {
+    response.status(409).json({ message: "This request has already been processed." });
+    return;
+  }
+
+  const status = body.status as "accepted" | "rejected";
+  const result = await bookings.updateOne(
+    { _id: bookingId, vendorId: request.user!.id, status: "pending" },
+    { $set: { status } },
+  );
+  if (result.matchedCount !== 1) {
+    const current = await bookings.findOne({ _id: bookingId });
+    if (!current) {
+      response.status(404).json({ message: "Booking request not found." });
+      return;
+    }
+    if (current.vendorId !== request.user!.id) {
+      response.status(403).json({ message: "You do not own this booking request." });
+      return;
+    }
+    response.status(409).json({ message: "This request has already been processed." });
+    return;
+  }
+
+  response.json({ message: `Booking request ${status}.`, booking: { ...booking, status, id: bookingId.toHexString() } });
+});
+
 export default vendorRouter;
