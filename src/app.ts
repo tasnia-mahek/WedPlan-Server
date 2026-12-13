@@ -10,6 +10,7 @@ import { requireAuth, requireRole } from "./middlewares/auth.js";
 import adminRouter from "./routes/admin.js";
 import bookingsRouter from "./routes/bookings.js";
 import customerRouter from "./routes/customer.js";
+import profileRouter from "./routes/profile.js";
 import servicesRouter from "./routes/services.js";
 import vendorRouter from "./routes/vendor.js";
 
@@ -75,6 +76,7 @@ app.get("/api/customer/ping", requireAuth, requireRole("customer"), (_request, r
 app.use("/api/services", servicesRouter);
 app.use("/api/bookings", bookingsRouter);
 app.use("/api/customer", customerRouter);
+app.use("/api/profile", profileRouter);
 app.use("/api/vendor", vendorRouter);
 app.use("/api/admin", adminRouter);
 
