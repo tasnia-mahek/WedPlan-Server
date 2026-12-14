@@ -34,5 +34,5 @@ Express.js, TypeScript, MongoDB, Better Auth, JWT, Stripe Checkout, and ImgBB.
 
 ## Client and Server Repository Links
 
-- Client: `https://github.com/REPLACE_WITH_USERNAME/wedplan-client`
-- Server: `https://github.com/REPLACE_WITH_USERNAME/wedplan-server`
+- Client: CLIENT_URL_HERE
+- Server: SERVER_URL_HERE
