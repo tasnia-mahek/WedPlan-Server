@@ -18,7 +18,7 @@ import vendorRouter from "./routes/vendor.js";
 const app = express();
 
 app.use(helmet());
-app.use(cors({ origin: env.CLIENT_URL, credentials: true }));
+app.use(cors({ origin: new URL(env.CLIENT_URL).origin, credentials: true }));
 app.all("/api/auth/*splat", toNodeHandler(auth));
 
 app.post("/api/stripe/webhook", express.raw({ type: "application/json" }), stripeWebhookHandler);

@@ -8,12 +8,16 @@ import { env } from "../config/env.js";
 export const authMongoClient = new MongoClient(env.MONGODB_URI);
 const authDatabase = authMongoClient.db(env.MONGODB_DB_NAME);
 const isSecureAuthUrl = new URL(env.BETTER_AUTH_URL).protocol === "https:";
+const trustedOrigins = [...new Set([
+  new URL(env.BETTER_AUTH_URL).origin,
+  new URL(env.CLIENT_URL).origin,
+])];
 
 export const auth = betterAuth({
   database: mongodbAdapter(authDatabase, { client: authMongoClient }),
   baseURL: env.BETTER_AUTH_URL,
   secret: env.BETTER_AUTH_SECRET,
-  trustedOrigins: [env.CLIENT_URL],
+  trustedOrigins,
   emailAndPassword: {
     enabled: true,
     minPasswordLength: 6,
