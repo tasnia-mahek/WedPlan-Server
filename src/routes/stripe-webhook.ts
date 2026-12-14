@@ -84,19 +84,36 @@ async function processCheckoutCompleted(
     return;
   }
 
-  const transaction: TransactionDocument = {
+  const currency = session.presentment_details?.presentment_currency ?? session.currency;
+  const amountMinor = session.presentment_details?.presentment_amount ?? session.amount_total;
+  if (!currency || amountMinor === null) return;
+  const fractionDigits = new Intl.NumberFormat("en", {
+    style: "currency",
+    currency: currency.toUpperCase(),
+  }).resolvedOptions().maximumFractionDigits ?? 2;
+
+  const transaction: Omit<TransactionDocument, "createdAt"> = {
     vendorId,
     plan: "premium",
-    amount: session.amount_total / 100,
-    currency: session.currency,
+    amount: amountMinor / (10 ** fractionDigits),
+    currency,
     stripeSessionId: session.id,
     stripeSubscriptionId: subscriptionId,
     status: "paid",
-    createdAt: new Date(event.created * 1000),
   };
   await database.collection<TransactionDocument>("transactions").updateOne(
     { stripeSessionId: session.id },
-    { $setOnInsert: transaction },
+    {
+      $set: {
+        vendorId: transaction.vendorId,
+        plan: transaction.plan,
+        amount: transaction.amount,
+        currency: transaction.currency,
+        stripeSubscriptionId: transaction.stripeSubscriptionId,
+        status: transaction.status,
+      },
+      $setOnInsert: { createdAt: new Date(event.created * 1000) },
+    },
     { upsert: true },
   );
   await setVendorPlan(database, vendorId, "premium", expiresAt);
