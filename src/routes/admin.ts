@@ -21,8 +21,10 @@ type AdminUserDocument = {
 type AdminTransactionDocument = {
   _id: ObjectId;
   vendorId?: unknown;
+  plan?: unknown;
   subscriptionPlan?: unknown;
   amount?: unknown;
+  currency?: unknown;
   paymentStatus?: unknown;
   status?: unknown;
   createdAt?: unknown;
@@ -316,8 +318,13 @@ adminRouter.get("/transactions", async (_request, response) => {
       return {
         id: transaction._id.toHexString(),
         vendor: vendorId ? vendorMap.get(vendorId) ?? null : null,
-        subscriptionPlan: typeof transaction.subscriptionPlan === "string" ? transaction.subscriptionPlan : null,
+        subscriptionPlan: typeof transaction.plan === "string"
+          ? transaction.plan
+          : typeof transaction.subscriptionPlan === "string"
+            ? transaction.subscriptionPlan
+            : null,
         amount: typeof transaction.amount === "number" && Number.isFinite(transaction.amount) ? transaction.amount : null,
+        currency: typeof transaction.currency === "string" ? transaction.currency : null,
         paymentStatus: typeof transaction.paymentStatus === "string"
           ? transaction.paymentStatus
           : typeof transaction.status === "string"
