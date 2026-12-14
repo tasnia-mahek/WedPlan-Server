@@ -143,15 +143,6 @@ vendorRouter.delete("/services/:id", async (request, response) => {
     return;
   }
 
-  const hasOpenBookings = await database.collection<BookingDocument>("bookings").findOne({
-    serviceId: request.params.id,
-    status: { $in: ["pending", "accepted"] },
-  });
-  if (hasOpenBookings) {
-    response.status(409).json({ message: "This service cannot be deleted while it has pending or accepted bookings." });
-    return;
-  }
-
   await services.deleteOne({ _id: service._id, vendorId: request.user!.id });
   response.json({ message: "Service deleted." });
 });

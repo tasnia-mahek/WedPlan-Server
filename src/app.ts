@@ -64,18 +64,6 @@ app.get("/api/me", requireAuth, (request, response) => {
   });
 });
 
-app.get("/api/admin/ping", requireAuth, requireRole("admin"), (_request, response) => {
-  response.json({ message: "Admin access verified" });
-});
-
-app.get("/api/vendor/ping", requireAuth, requireRole("vendor"), (_request, response) => {
-  response.json({ message: "Vendor access verified" });
-});
-
-app.get("/api/customer/ping", requireAuth, requireRole("customer"), (_request, response) => {
-  response.json({ message: "Customer access verified" });
-});
-
 app.use("/api/services", servicesRouter);
 app.use("/api/bookings", bookingsRouter);
 app.use("/api/customer", customerRouter);
