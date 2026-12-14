@@ -12,6 +12,7 @@ import bookingsRouter from "./routes/bookings.js";
 import customerRouter from "./routes/customer.js";
 import profileRouter from "./routes/profile.js";
 import servicesRouter from "./routes/services.js";
+import { stripeWebhookHandler } from "./routes/stripe-webhook.js";
 import vendorRouter from "./routes/vendor.js";
 
 const app = express();
@@ -19,6 +20,8 @@ const app = express();
 app.use(helmet());
 app.use(cors({ origin: env.CLIENT_URL, credentials: true }));
 app.all("/api/auth/*splat", toNodeHandler(auth));
+
+app.post("/api/stripe/webhook", express.raw({ type: "application/json" }), stripeWebhookHandler);
 
 app.use(express.json());
 
