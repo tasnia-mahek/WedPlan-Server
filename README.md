@@ -29,10 +29,9 @@ Express.js, TypeScript, MongoDB, Better Auth, JWT, Stripe Checkout, and ImgBB.
 5. Run `npm run build` and `npm start` for a production build.
 
 ## Live Website Link
-
-`https://REPLACE_WITH_LIVE_SITE_URL`
+https://wed-plan-client-navy.vercel.app
 
 ## Client and Server Repository Links
 
-- Client: CLIENT_URL_HERE
-- Server: SERVER_URL_HERE
+- Client: https://github.com/tasnia-mahek/WedPlan-Client
+- Server: https://github.com/tasnia-mahek/WedPlan-Server
