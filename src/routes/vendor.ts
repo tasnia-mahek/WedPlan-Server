@@ -6,6 +6,7 @@ import { validateServiceInput } from "../lib/service-input.js";
 import { requireAuth, requireRole } from "../middlewares/auth.js";
 import { countActiveVendorServices, findVendorUser, hasActivePremiumPlan } from "../lib/vendor-plan.js";
 import type { BookingDocument, ServiceDocument } from "../types/business-data.js";
+import Stripe from "stripe";
 
 const vendorRouter = Router();
 vendorRouter.use(requireAuth, requireRole("vendor"));
@@ -343,6 +344,54 @@ vendorRouter.get("/subscription", async (request, response) => {
     activeServices,
     limit: currentPlan === "free" ? 3 : null,
   });
+});
+
+vendorRouter.post("/subscription/checkout", async (request, response) => {
+  if (!env.STRIPE_SECRET_KEY) {
+    response.status(503).json({ message: "Stripe Checkout is not configured." });
+    return;
+  }
+
+  const stripe = new Stripe(env.STRIPE_SECRET_KEY);
+  try {
+    const session = await stripe.checkout.sessions.create({
+      mode: "subscription",
+      client_reference_id: request.user!.id,
+      metadata: {
+        vendorId: request.user!.id,
+        plan: "premium",
+      },
+      subscription_data: {
+        metadata: {
+          vendorId: request.user!.id,
+          plan: "premium",
+        },
+      },
+      line_items: [
+        {
+          price_data: {
+            currency: "usd",
+            product_data: { name: "WedPlan Premium" },
+            unit_amount: 999,
+            recurring: { interval: "month" },
+          },
+          quantity: 1,
+        },
+      ],
+      success_url: new URL("/payment/success", env.CLIENT_URL).toString(),
+      cancel_url: new URL("/payment/cancel", env.CLIENT_URL).toString(),
+    });
+
+    if (!session.url) {
+      response.status(502).json({ message: "Stripe did not return a Checkout URL." });
+      return;
+    }
+
+    response.json({ url: session.url });
+  } catch {
+    console.error("[stripe] Checkout session creation failed.");
+    response.status(502).json({ message: "Could not start Stripe Checkout. Please try again." });
+  }
 });
 
 vendorRouter.get("/overview", async (request, response) => {

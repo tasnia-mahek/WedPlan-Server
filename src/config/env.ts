@@ -25,5 +25,7 @@ export const env = {
   ADMIN_EMAIL: required("ADMIN_EMAIL"),
   ADMIN_PASSWORD: required("ADMIN_PASSWORD"),
   CLIENT_URL: required("CLIENT_URL"),
+  STRIPE_SECRET_KEY: process.env.STRIPE_SECRET_KEY?.trim() || "",
+  STRIPE_WEBHOOK_SECRET: process.env.STRIPE_WEBHOOK_SECRET?.trim() || "",
   PORT: port,
 };

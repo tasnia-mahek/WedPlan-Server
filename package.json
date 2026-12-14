@@ -24,7 +24,8 @@
     "jose": "^6.3.0",
     "mongodb": "^7.10.0",
     "mongoose": "^9.13.2",
-    "multer": "^2.5.0"
+    "multer": "^2.5.0",
+    "stripe": "^23.3.0"
   },
   "devDependencies": {
     "@types/cors": "^2.8.19",
